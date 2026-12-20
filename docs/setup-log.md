@@ -45,4 +45,4 @@
 - [x] Tailscale 登入（Mac 與手機）
 - [x] 開啟遠端登入並確認 port 22
 - [ ] SSH 改金鑰登入
-- [ ] 手機端測試連線
+- [x] 手機端測試連線（Android 經 Tailscale SSH 連入，tmux dev session 運作中，Claude Code `/login` 成功）
