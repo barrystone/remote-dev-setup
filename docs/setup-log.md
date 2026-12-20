@@ -27,19 +27,22 @@
 
 `brew install --cask tailscale` 需要 sudo，Claude 無法輸入密碼，改由使用者執行。
 驗證：`/Applications/Tailscale.app` 與 `/usr/local/bin/tailscale` 存在，app 已啟動。
-尚未登入：在 app 登入前，`tailscale status` 會卡住不回應。
+登入前 `tailscale status` 會卡住不回應；登入後正常。
+驗證：Mac 的 Tailscale IP 為 100.x.x.x（已遮蔽），手機（Android）已在同一個 tailnet 中。
+注意：macOS 沒有 `timeout` 指令，要限制時間可用 `perl -e 'alarm 10; exec @ARGV' <cmd>`。
 
 ## 5. SSH 遠端登入
 
-使用者已執行 `sudo systemsetup -setremotelogin on`，但驗證時 port 22 仍不通。
-可能原因：終端機沒有「完整磁碟取用權」，指令被擋。待用系統設定手動開啟或重查。
+使用者先執行 `sudo systemsetup -setremotelogin on`，但 port 22 仍不通（可能是終端機沒有「完整磁碟取用權」）。
+改在 系統設定 → 一般 → 共享 手動打開「遠端登入」後生效。
+驗證：`nc -z localhost 22` 成功。
 
 ## 6. 待辦
 
 - [x] 安裝 tmux
 - [x] 睡眠改為接電源時不睡
 - [x] 安裝 Tailscale
-- [ ] Tailscale 登入（需瀏覽器授權）
-- [ ] 開啟遠端登入並確認 port 22
+- [x] Tailscale 登入（Mac 與手機）
+- [x] 開啟遠端登入並確認 port 22
 - [ ] SSH 改金鑰登入
 - [ ] 手機端測試連線
