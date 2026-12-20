@@ -37,7 +37,19 @@
 改在 系統設定 → 一般 → 共享 手動打開「遠端登入」後生效。
 驗證：`nc -z localhost 22` 成功。
 
-## 6. 待辦
+## 6. 搬移專案與 Claude 歷史
+
+`~/Documents` 底下受 macOS TCC 保護，SSH 連進來會出現 `Operation not permitted`。
+解法：把 2026 年有動過的專案移到 `~/projects`，並同步改名 `~/.claude/projects/` 內的歷史資料夾
+與 `~/.claude.json` 內的路徑。
+踩雷：歷史資料夾名稱開頭是 `-`，`cp` 會把它當選項，要加 `./` 前綴。
+
+## 7. Remote Control
+
+新增 `scripts/start-remote-control.sh`。測試時用假的 `claude` 驗證 tmux 建立、重複執行、`--spawn` 參數。
+踩雷：訊息裡 `$VAR` 後面緊接全形括號，bash 會把括號當成變數名稱的一部分（`unbound variable`），變數要寫成 `${VAR}`。
+
+## 8. 待辦
 
 - [x] 安裝 tmux
 - [x] 睡眠改為接電源時不睡
