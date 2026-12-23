@@ -40,14 +40,13 @@
 ## 6. 搬移專案與 Claude 歷史
 
 `~/Documents` 底下受 macOS TCC 保護，SSH 連進來會出現 `Operation not permitted`。
-解法：把 2026 年有動過的專案移到 `~/projects`，並同步改名 `~/.claude/projects/` 內的歷史資料夾
-與 `~/.claude.json` 內的路徑。
+解法：把常用專案移到 `~/projects`，並同步改名 `~/.claude/projects/` 內的歷史資料夾
+與 `~/.claude.json` 內的路徑。改名前先備份 `~/.claude/projects/` 與 `~/.claude.json`。
 踩雷：歷史資料夾名稱開頭是 `-`，`cp` 會把它當選項，要加 `./` 前綴。
 
 ## 7. Remote Control
 
 新增 `scripts/start-remote-control.sh`。測試時用假的 `claude` 驗證 tmux 建立、重複執行、`--spawn` 參數。
-踩雷：訊息裡 `$VAR` 後面緊接全形括號，bash 會把括號當成變數名稱的一部分（`unbound variable`），變數要寫成 `${VAR}`。
 
 ## 8. 重開機後 session 消失（2026-12-21）
 
@@ -60,7 +59,7 @@
 
 ## 9. SSH 金鑰
 
-`~/.ssh/authorized_keys` 已有 手機 Termius的 ed25519 金鑰（12/20 加入）。
+`~/.ssh/authorized_keys` 已有 手機 Termius 的 ed25519 金鑰（12/20 加入）。
 但 sshd 沒設定 `PasswordAuthentication no`，macOS 預設仍允許密碼登入。
 關閉方式見 `config/sshd-nopassword.conf`（需 sudo，由使用者執行）。
 

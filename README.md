@@ -1,65 +1,160 @@
 # remote-dev-setup
 
-讓這台 Mac 不關機、不斷 session，並能從手機遠端操控 Claude Code 做開發。
+English | [繁體中文](README.zh-TW.md)
 
-## 架構
+Keep a Mac awake with sessions that survive disconnects, and drive Claude Code on it from your phone.
+
+## Architecture
 
 ```
-手機 (Termius/Blink 或 Claude app)
-   │  Tailscale 私網
+Phone (Termius/Blink or the Claude app)
+   │  Tailscale private network (WireGuard-encrypted, no open ports)
    ▼
-Mac：SSH → tmux session (claude) ；caffeinate / pmset 保持不睡
+Mac: SSH → tmux session ; claude remote-control ; caffeinate / pmset keep it awake
 ```
 
-## 內容
+Two paths, side by side:
 
-- [`docs/setup-log.md`](docs/setup-log.md)：實際操作過程紀錄
-- [`scripts/`](scripts/)：可重複使用的腳本
-  - `start-dev-session.sh`：建立或接回 tmux 的 `dev` session，並保持不睡
-  - `start-remote-control.sh`：在 tmux 裡啟動 `claude remote-control`，並用 caffeinate 保持不睡
-  - `autostart.sh` / `install-autostart.sh`：登入後自動重建 session（LaunchAgent）
-- [`config/`](config/)：自動啟動清單、sshd 設定
+| Path | How you connect | Best for |
+|---|---|---|
+| Remote Control | Pick the session in the Claude app or claude.ai/code | Day-to-day prompts, checking progress, approving permissions |
+| SSH + tmux | SSH app on the phone, over Tailscale | Claude is stuck, running git/brew, reading logs, restarting services |
 
-## 使用
+## Pros and cons of this approach
 
-手機 SSH 進來後：
+### Pros
+
+- **Your own dev environment**: local files, git config, credentials, installed tools and local databases all just work. Nothing to rebuild in the cloud.
+- **Survives disconnects**: work runs inside tmux, so dropping the connection, switching apps or changing networks doesn't stop it. Reconnect and pick up where you left off.
+- **Small attack surface**: SSH is only reachable inside the Tailscale network. No router port forwarding, invisible to internet scans.
+- **Nearly free**: uses a Mac you already have. Tailscale's personal plan is free, and there's no cloud VM to rent.
+- **Phone-friendly**: Remote Control is a chat interface, far easier than typing shell commands on a phone.
+- **Keeps working while you're away**: hand long tasks (builds, tests, refactors) to Claude, then check progress and approve next steps from your phone.
+
+### Cons
+
+- **The Mac must stay on**: plugged in, lid open (`pmset sleep 0` can't stop lid-close sleep). It uses power, and keeping the battery at 100% wears it faster.
+- **A reboot needs someone at the Mac**: with FileVault on, someone has to unlock the Mac after a restart before Tailscale and SSH come up. A macOS auto-update or a power cut can lock you out for the day.
+- **Single machine**: if the Mac crashes, goes offline or loses power, remote access is gone. There's no fallback.
+- **macOS privacy limits (TCC)**: processes started over SSH can't read `~/Documents` or `~/Desktop` and have no screen-recording permission, so projects have to live somewhere like `~/projects`.
+- **Your phone is the key**: it holds the SSH key and a logged-in Claude session. Losing the phone is like losing the key to your Mac. Lock it, and revoke the device in Tailscale if needed.
+- **Claude runs as you**: unattended, it can touch every file and credential you own. Don't use `bypassPermissions`.
+- **SSH on a phone is painful**: small screen, soft keyboard. Good for emergencies, not for long sessions.
+- **Needs internet**: Remote Control talks to Anthropic's service, so both the Mac and the phone need a connection.
+
+### Compared with alternatives
+
+| Approach | Pros | Cons |
+|---|---|---|
+| **This repo (Tailscale + SSH/tmux + Remote Control)** | Local environment, free, small attack surface | Mac must stay on; a reboot needs a manual unlock |
+| Claude Code on the web (claude.ai/code) | No machine of your own, always available | No access to local files, local services or credentials |
+| Remote desktop (VNC, Chrome Remote Desktop) | Full GUI | Laggy on a phone, data-heavy, awkward to use |
+| Port-forward SSH to the internet | No Tailscale needed | Exposed to brute-force scans; not recommended |
+| Cloud VM / Codespaces | Always on, immune to local power cuts | Costs money, rebuild your environment, data lives in the cloud |
+
+## Setup from scratch
+
+Some commands need `sudo`, so type the password on the Mac yourself. For the actual run-through, see [`docs/setup-log.md`](docs/setup-log.md) (Chinese).
+
+### 1. Don't sleep on AC power
 
 ```sh
-tmux attach -t dev || ./scripts/start-dev-session.sh
+sudo pmset -c sleep 0          # -c = AC power only; battery still sleeps normally
+pmset -g custom                # check AC Power shows sleep 0
 ```
 
-### Remote Control（用手機 Claude app 操作）
+Also turn on "Wake for network access" in System Settings → Battery → Options. Keep the laptop lid open, or use an external display.
+
+### 2. Install tmux
 
 ```sh
-./scripts/start-remote-control.sh ~/projects/my-app          # 預設 session 名稱 = 資料夾名
-RC_SPAWN=worktree ./scripts/start-remote-control.sh ~/projects/my-app   # 每個手機 session 用獨立 worktree
+brew install tmux
 ```
 
-啟動後在手機 Claude app 或 claude.ai/code 選這個 session。程序放在 tmux 的 `rc-<名稱>` session 裡，
-斷線不會中止；要看輸出用 `tmux attach -t rc-<名稱>`。
+Intel Macs have no prebuilt bottle, so it builds from source. That can take 5+ minutes.
 
-| 情境 | 建議 |
-|---|---|
-| 日常下指令、看進度、核准 | Remote Control |
-| Claude 卡住、要跑 git/brew、看 log | SSH + tmux |
-
-## 開機自動恢復
+### 3. Tailscale (Mac and phone)
 
 ```sh
-./scripts/install-autostart.sh              # 安裝 LaunchAgent（--uninstall 移除）
+brew install --cask tailscale  # needs sudo
 ```
 
-登入後自動建立 `dev` session，並為 `config/autostart-projects.txt` 裡的專案啟動 Remote Control。
-log 在 `~/Library/Logs/remote-dev-autostart.log`。
+Open the Tailscale app and sign in. Install Tailscale on the phone too and sign in to the same account. Check:
 
-限制：
-- FileVault 開著，重開機後要有人在 Mac 前輸入密碼，Tailscale/SSH 才會起來。
-  預期要重開時改用 `sudo fdesetup authrestart`，可跳過下一次解鎖。
-- 蓋上筆電會睡（`pmset sleep 0` 擋不住），要外接螢幕或保持開蓋。
+```sh
+tailscale status               # shows both the Mac and the phone; the Mac gets a 100.x.x.x IP
+```
 
-## 安全注意
+(`tailscale status` hangs before you sign in. That's expected.)
 
-- SSH 只透過 Tailscale 內網連線，不對外開 port。
-- 已用金鑰登入（Termius）。關閉密碼登入：
-  `sudo cp config/sshd-nopassword.conf /etc/ssh/sshd_config.d/200-nopassword.conf`
-- 不要在無人看管時用 `--permission-mode bypassPermissions`。
+### 4. Turn on SSH, key-only
+
+1. Turn on "Remote Login" in System Settings → General → Sharing. (`systemsetup -setremotelogin on` may silently fail without Full Disk Access.)
+2. Check: `nc -z localhost 22`
+3. Generate an ed25519 key in the phone's SSH app (Termius / Blink) and add the public key to `~/.ssh/authorized_keys` on the Mac.
+4. Once key login works from the phone, turn off password login:
+   ```sh
+   sudo cp config/sshd-nopassword.conf /etc/ssh/sshd_config.d/200-nopassword.conf
+   ```
+   **Order matters**: confirm key login works before turning off passwords, or you'll lock yourself out.
+
+### 5. Move projects out of `~/Documents`
+
+`~/Documents` and `~/Desktop` are protected by macOS TCC, so over SSH you'll get `Operation not permitted`. Move projects to `~/projects`.
+To keep Claude Code's conversation history, also rename the matching folders in `~/.claude/projects/` and update the paths in `~/.claude.json` (back them up first).
+Those folder names start with `-`, so prefix them with `./` when using `cp` / `mv`.
+
+### 6. Start sessions
+
+```sh
+./scripts/start-dev-session.sh                              # general-purpose tmux dev session
+./scripts/start-remote-control.sh ~/projects/my-app          # Remote Control; session name = folder name
+RC_SPAWN=worktree ./scripts/start-remote-control.sh ~/projects/my-app   # separate git worktree per phone session
+```
+
+Both scripts tie `caffeinate` to the process, so the Mac stays awake while they run.
+
+### 7. Restore after login
+
+1. List the projects that should get Remote Control in `config/autostart-projects.txt`.
+2. Install the LaunchAgent:
+   ```sh
+   ./scripts/install-autostart.sh              # --uninstall to remove
+   ```
+
+After login it recreates the `dev` session and starts Remote Control for each listed project. Logs: `~/Library/Logs/remote-dev-autostart.log`.
+
+### 8. Test from the phone
+
+1. Turn on Tailscale on the phone → SSH to the Mac's Tailscale IP → `tmux attach -t dev`
+2. In the Claude app or claude.ai/code, pick the Mac's session and send a test prompt
+
+## Daily use
+
+```sh
+tmux attach -t dev || ./scripts/start-dev-session.sh    # after SSHing in
+tmux attach -t rc-<name>                                 # watch Remote Control output
+```
+
+Remote Control runs in the tmux session `rc-<name>`, so it keeps running when you disconnect.
+
+## Limitations
+
+- With FileVault on, someone has to unlock the Mac after a reboot before autostart runs. For a planned restart, use `sudo fdesetup authrestart` to skip the next unlock.
+- Closing the lid puts the laptop to sleep. Keep it open or use an external display.
+
+## Security
+
+- SSH is only reachable over Tailscale. No ports are open to the internet.
+- Key-only login, with password login turned off (step 4).
+- Don't use `--permission-mode bypassPermissions` unattended.
+- If you lose the phone, remove it in the Tailscale admin console and delete its key from `~/.ssh/authorized_keys`.
+
+## Files
+
+- [`docs/setup-log.md`](docs/setup-log.md): actual setup steps and gotchas (Chinese)
+- [`scripts/`](scripts/)
+  - `start-dev-session.sh`: create or reattach the tmux `dev` session and keep the Mac awake
+  - `start-remote-control.sh`: start `claude remote-control` inside tmux, with caffeinate
+  - `autostart.sh` / `install-autostart.sh`: recreate sessions after login (LaunchAgent)
+- [`config/`](config/): autostart list, sshd config
