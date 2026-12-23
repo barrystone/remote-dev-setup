@@ -1,0 +1,5 @@
+# 開機登入後自動啟動 Remote Control 的專案，一行一個。
+# 格式：<專案目錄> [spawn 模式，預設 same-dir；可填 worktree]
+# 例：
+# ~/projects/my-app
+# ~/projects/another-app worktree

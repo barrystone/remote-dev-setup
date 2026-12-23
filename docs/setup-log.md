@@ -49,12 +49,30 @@
 新增 `scripts/start-remote-control.sh`。測試時用假的 `claude` 驗證 tmux 建立、重複執行、`--spawn` 參數。
 踩雷：訊息裡 `$VAR` 後面緊接全形括號，bash 會把括號當成變數名稱的一部分（`unbound variable`），變數要寫成 `${VAR}`。
 
-## 8. 待辦
+## 8. 重開機後 session 消失（2026-12-21）
+
+12/21 早上 Mac 重開，tmux 的 `dev` 與 `rc-*` session 全部消失，也沒有任何 caffeinate 在跑。
+解法：新增 `scripts/autostart.sh` 與 LaunchAgent（`scripts/install-autostart.sh`），登入後自動重建。
+`start-dev-session.sh` 改成沒有終端機時只建立 session、不 attach。
+踩雷：launchd 預設會在腳本結束時殺掉整個 process group，背景的 caffeinate 會跟著死，plist 要加 `AbandonProcessGroup`。
+驗證：安裝後 `dev` session 建立，caffeinate 綁定 tmux server 存活；用假的 `claude` 測過專案清單解析。
+限制：FileVault 開著，重開後要先在 Mac 前解鎖，自動恢復才會跑。
+
+## 9. SSH 金鑰
+
+`~/.ssh/authorized_keys` 已有 手機 Termius的 ed25519 金鑰（12/20 加入）。
+但 sshd 沒設定 `PasswordAuthentication no`，macOS 預設仍允許密碼登入。
+關閉方式見 `config/sshd-nopassword.conf`（需 sudo，由使用者執行）。
+
+## 10. 待辦
 
 - [x] 安裝 tmux
 - [x] 睡眠改為接電源時不睡
 - [x] 安裝 Tailscale
 - [x] Tailscale 登入（Mac 與手機）
 - [x] 開啟遠端登入並確認 port 22
-- [ ] SSH 改金鑰登入
+- [x] SSH 加入金鑰（Termius）
+- [ ] 關閉 SSH 密碼登入
 - [x] 手機端測試連線（Android 經 Tailscale SSH 連入，tmux dev session 運作中，Claude Code `/login` 成功）
+- [x] 登入後自動重建 tmux session
+- [ ] 在 `config/autostart-projects.txt` 填入要自動啟動 Remote Control 的專案
