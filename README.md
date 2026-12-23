@@ -4,6 +4,8 @@ English | [繁體中文](README.zh-TW.md)
 
 Keep a Mac awake with sessions that survive disconnects, and drive Claude Code on it from your phone.
 
+> **Platform**: this is a working example on an **Intel Mac** (macOS). On Apple Silicon the steps are the same, except Homebrew lives in `/opt/homebrew` and tmux installs from a prebuilt bottle in seconds. On Windows the idea carries over but the tools differ. See [On Windows](#on-windows).
+
 ## Architecture
 
 ```
@@ -128,6 +130,44 @@ After login it recreates the `dev` session and starts Remote Control for each li
 
 1. Turn on Tailscale on the phone → SSH to the Mac's Tailscale IP → `tmux attach -t dev`
 2. In the Claude app or claude.ai/code, pick the Mac's session and send a test prompt
+
+## On Windows
+
+The scripts in this repo are macOS-only (`pmset`, `caffeinate`, launchd). The same setup on Windows looks like this:
+
+| Piece | macOS (this repo) | Windows |
+|---|---|---|
+| Private network | Tailscale | Tailscale (same; runs as a service) |
+| SSH server | Remote Login | OpenSSH Server (optional feature) |
+| Persistent sessions | tmux | tmux inside WSL2 |
+| Claude Code | native | inside WSL2 (keeps tmux and Claude in one place) |
+| Stay awake | `pmset` + `caffeinate` | `powercfg`, or PowerToys Awake |
+| Restore after login | LaunchAgent | Task Scheduler (trigger: At log on) |
+
+Steps (PowerShell as Administrator):
+
+1. **Don't sleep on AC power**:
+   ```powershell
+   powercfg /change standby-timeout-ac 0
+   powercfg /change hibernate-timeout-ac 0
+   ```
+   Under Control Panel → Power Options → "Choose what closing the lid does", set "Plugged in" to "Do nothing". Unlike a Mac, a Windows laptop can keep running with the lid closed.
+2. **Install Tailscale** from tailscale.com and sign in with the same account as the phone.
+3. **Turn on SSH**:
+   ```powershell
+   Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+   Set-Service -Name sshd -StartupType Automatic
+   Start-Service sshd
+   ```
+   Gotcha: if your account is an administrator, the public key goes in `C:\ProgramData\ssh\administrators_authorized_keys`, not `~\.ssh\authorized_keys`. Once key login works, set `PasswordAuthentication no` in `C:\ProgramData\ssh\sshd_config` and run `Restart-Service sshd`.
+4. **Install WSL2** with `wsl --install`, then inside Ubuntu install tmux (`sudo apt install tmux`) and Claude Code. Keep projects in the Linux filesystem (`~/projects`), not under `/mnt/c`, which is much slower.
+5. **Connect from the phone**: SSH to the PC's Tailscale IP, then `wsl -e tmux new -A -s dev`.
+6. **Restore after login**: create a Task Scheduler task triggered "At log on" that runs `wsl -e tmux new -d -s dev`.
+
+Windows-specific trade-offs:
+
+- **Better**: lid-closed operation works; with BitLocker on TPM (no startup PIN) a reboot comes back without anyone at the machine, and Tailscale and sshd start before login.
+- **Worse**: Windows Update restarts on its own (set active hours or pause updates); you need to log in for WSL and tmux to start; two layers (Windows + WSL) means two sets of paths, networking and permissions.
 
 ## Daily use
 

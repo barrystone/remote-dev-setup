@@ -4,6 +4,8 @@
 
 讓一台 Mac 保持開機、session 不中斷，並能從手機遠端操控 Claude Code 做開發。
 
+> **平台**：這是在 **Intel Mac**（macOS）上實際操作的範例。Apple Silicon 的步驟相同，只是 Homebrew 在 `/opt/homebrew`，tmux 有預編譯包、幾秒就裝好。Windows 的概念一樣但工具不同，見[Windows 怎麼做](#windows-怎麼做)。
+
 ## 架構
 
 ```
@@ -128,6 +130,44 @@ RC_SPAWN=worktree ./scripts/start-remote-control.sh ~/projects/my-app   # 每個
 
 1. 手機開 Tailscale → SSH 連到 Mac 的 Tailscale IP → `tmux attach -t dev`
 2. 手機 Claude app 或 claude.ai/code → 選 Mac 上的 session，送一個指令試試看
+
+## Windows 怎麼做
+
+這個 repo 的腳本只能在 macOS 用（`pmset`、`caffeinate`、launchd）。在 Windows 上同樣的架構對應如下：
+
+| 元件 | macOS（本專案） | Windows |
+|---|---|---|
+| 私網 | Tailscale | Tailscale（相同，以服務執行） |
+| SSH 伺服器 | 遠端登入 | OpenSSH Server（選用功能） |
+| 不中斷的 session | tmux | WSL2 裡的 tmux |
+| Claude Code | 原生 | 裝在 WSL2 裡（tmux 和 Claude 放在同一處） |
+| 保持不睡 | `pmset` + `caffeinate` | `powercfg` 或 PowerToys Awake |
+| 登入後自動恢復 | LaunchAgent | 工作排程器（觸發條件：登入時） |
+
+步驟（用系統管理員身分開 PowerShell）：
+
+1. **接電源時不睡眠**：
+   ```powershell
+   powercfg /change standby-timeout-ac 0
+   powercfg /change hibernate-timeout-ac 0
+   ```
+   到「控制台 → 電源選項 → 選擇闔上螢幕時的行為」，「接上電源」設為「不執行任何動作」。跟 Mac 不同，Windows 筆電蓋上也能繼續跑。
+2. **安裝 Tailscale**：從 tailscale.com 下載安裝，登入和手機相同的帳號。
+3. **開啟 SSH**：
+   ```powershell
+   Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+   Set-Service -Name sshd -StartupType Automatic
+   Start-Service sshd
+   ```
+   踩雷：帳號是系統管理員時，公鑰要放在 `C:\ProgramData\ssh\administrators_authorized_keys`，不是 `~\.ssh\authorized_keys`。金鑰登入成功後，在 `C:\ProgramData\ssh\sshd_config` 設 `PasswordAuthentication no`，再執行 `Restart-Service sshd`。
+4. **安裝 WSL2**：`wsl --install`，進 Ubuntu 後安裝 tmux（`sudo apt install tmux`）和 Claude Code。專案放在 Linux 檔案系統（`~/projects`），不要放 `/mnt/c`，那裡慢很多。
+5. **手機連線**：SSH 到電腦的 Tailscale IP，再執行 `wsl -e tmux new -A -s dev`。
+6. **登入後自動恢復**：在工作排程器建立「登入時」觸發的工作，執行 `wsl -e tmux new -d -s dev`。
+
+Windows 特有的取捨：
+
+- **比較好**：可以蓋上筆電繼續跑；BitLocker 用 TPM（沒設開機 PIN）時，重開機不用人在現場，Tailscale 和 sshd 在登入前就會啟動。
+- **比較差**：Windows Update 會自己重開機（要設使用時段或暫停更新）；WSL 和 tmux 要登入後才會起來；Windows 加 WSL 兩層，路徑、網路、權限都有兩套。
 
 ## 日常使用
 
